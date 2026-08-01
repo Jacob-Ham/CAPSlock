@@ -2,6 +2,21 @@ from __future__ import annotations
 from typing import Any, Dict, List, Set, Tuple
 from CAPSlock.models import SignInContext, ConditionEval
 
+# Maps the scenario client-app type to the roadrecon-style "ClientTypes" vocabulary
+# used in legacy-authentication policies, so those policies match EAS/other clients.
+LEGACY_CLIENT_APP_MAP: Dict[str, Set[str]] = {
+    "exchangeactivesync": {"eassupported", "easunsupported"},
+    "other": {
+        "otherlegacy",
+        "legacysmtp",
+        "legacypop",
+        "legacyimap",
+        "legacymapi",
+        "legacyoffice",
+        "otherclients",
+    },
+}
+
 def _get_apps_from_condition(detail: Dict[str, Any]) -> Tuple[Set[str], Set[str]]:
     apps_cond = (detail.get("Conditions", {}) or {}).get("Applications", {}) or {}
     include_blocks = apps_cond.get("Include") or []
@@ -446,6 +461,10 @@ def _eval_client_app_condition(detail: Dict[str, Any], signin_ctx: SignInContext
 
     if got in wanted:
         return ConditionEval(matched=True, reason=f"ClientApp: matched ({got})")
+
+    mapped = LEGACY_CLIENT_APP_MAP.get(got)
+    if mapped and (mapped & wanted):
+        return ConditionEval(matched=True, reason=f"ClientApp: matched via legacy mapping ({got})")
 
     return ConditionEval(matched=False, reason=f"ClientApp: did not match ({got})")
 
